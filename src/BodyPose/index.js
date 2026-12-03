@@ -27,6 +27,7 @@ import handleOptions from "../utils/handleOptions";
 import { handleModelName } from "../utils/handleOptions";
 import objectRenameKey from "../utils/objectRenameKey";
 import { isVideo } from "../utils/handleArguments";
+import { resolveModelUrls } from "../utils/modelResolver";
 
 /**
  * User provided options object for BodyPose with MoveNet model.
@@ -44,6 +45,9 @@ import { isVideo } from "../utils/handleArguments";
  * @property {string} [trackerType]           - The type of tracker to use.
  * @property {object} [trackerConfig]         - Advanced tracker configurations.
  * @property {string} [modelUrl]              - The file path or URL to the MoveNet model.
+ * @property {string} [modelPath]              - Folder of local model files made by `ml5 cache prefetch`,
+ *                                             for example './ml5-models/bodypose'. 'auto' uses that folder
+ *                                             only when it exists. See docs/offline-mode.md.
  */
 
 /**
@@ -64,7 +68,25 @@ import { isVideo } from "../utils/handleArguments";
  *                                              model. Only for `tfjs` runtime.
  * @property {string} [landmarkModelUrl]      - The file path or URL to the BlazePose landmark
  *                                              model. Only for `tfjs` runtime.
+ * @property {string} [modelPath]              - Folder of local model files made by `ml5 cache prefetch`,
+ *                                             for example './ml5-models/bodypose'. 'auto' uses that folder
+ *                                             only when it exists. See docs/offline-mode.md.
  */
+
+/**
+ * Maps the `modelType` option to the variant names used for local model
+ * folders in `src/utils/modelRegistry.json`.
+ */
+const MOVENET_LOCAL_VARIANTS = {
+  MULTIPOSE_LIGHTNING: "movenet",
+  SINGLEPOSE_LIGHTNING: "movenet-singlepose-lightning",
+  SINGLEPOSE_THUNDER: "movenet-singlepose-thunder",
+};
+const BLAZEPOSE_LOCAL_VARIANTS = {
+  full: "blazepose",
+  lite: "blazepose-lite",
+  heavy: "blazepose-heavy",
+};
 
 /**
  * Schema for MoveNet model configuration, used by `handleOptions` to
@@ -234,6 +256,12 @@ class BodyPose {
         MoveNetConfigSchema,
         "bodyPose"
       );
+      await resolveModelUrls({
+        modelName: "bodypose",
+        variant: MOVENET_LOCAL_VARIANTS[modelConfig.modelType],
+        modelConfig,
+        userOptions: this.userOptions,
+      });
       // Map the modelType string to the `movenet.modelType` enum
       switch (modelConfig.modelType) {
         case "SINGLEPOSE_LIGHTNING":
@@ -257,6 +285,14 @@ class BodyPose {
     );
     // Load the TensorFlow.js detector instance
     await tf.ready();
+    if (this.modelName === "BlazePose") {
+      await resolveModelUrls({
+        modelName: "bodypose",
+        variant: BLAZEPOSE_LOCAL_VARIANTS[modelConfig.modelType],
+        modelConfig,
+        userOptions: this.userOptions,
+      });
+    }
     this.model = await poseDetection.createDetector(pipeline, modelConfig);
     return this;
   }

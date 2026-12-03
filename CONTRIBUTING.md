@@ -24,6 +24,7 @@ Welcome to the ml5.js project! Developing ml5.js is not just about developing ma
     - [General Guidelines](#general-guidelines)
     - [Image/Video-Based Detection Models](#imagevideo-based-detection-models)
   - [Utils](#utils)
+    - [Updating offline model files](#updating-offline-model-files)
     - [handleOptions](#handleoptions)
       - [`userObject`](#userobject)
       - [`moldObject`](#moldobject)
@@ -321,6 +322,19 @@ This guideline provides a high-level concept of what the ml5.js library's API sh
 ## Utils
 
 This section documents the utility functions found in the `src/utils` folder.
+
+### Updating offline model files
+
+Offline model support (`modelPath` and the `ml5 cache` CLI) reads everything it knows about model files from one place: `src/utils/modelRegistry.json`. Both the browser bundle and the Node CLI import that file, so there is nothing to keep in sync by hand.
+
+When bumping a `@mediapipe/*` or `@tensorflow-models/*` package, changing an upstream URL, or adding a variant:
+
+1. Update `src/utils/modelRegistry.json`. A unit test fails if a pinned MediaPipe version or file list no longer matches the installed package.
+2. Run `yarn update-model-urls` to regenerate `docs/model-urls.md`.
+3. Run `node bin/ml5.js cache prefetch <model> --variant all --runtime both --force`, then `node bin/ml5.js cache verify`.
+4. Test the corresponding `*-offline-local-model-cli` example with Wi-Fi off, or with DevTools → Network open, and confirm every model file is loaded from `localhost`.
+
+To give another ml5 model offline support, add it to the registry and call `resolveModelUrls()` (`src/utils/modelResolver.js`) in its `loadModel()`, passing the variant the user's options select. `src/ObjectDetection/cocossd.js` is the smallest example; `src/HandPose/index.js` shows a model with two runtimes. See `cli/README.md` for how the CLI is organised.
 
 ### [handleOptions](src\utils\handleOptions.js)
 

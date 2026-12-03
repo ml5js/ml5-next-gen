@@ -26,6 +26,7 @@ import { mediaReady } from "../utils/imageUtilities";
 import handleOptions from "../utils/handleOptions";
 import { handleModelName } from "../utils/handleOptions";
 import { UV_COORDS } from "./uv_coords";
+import { resolveModelUrls } from "../utils/modelResolver";
 
 /**
  * User provided options object for FaceMesh. See config schema below for default and available values.
@@ -34,6 +35,9 @@ import { UV_COORDS } from "./uv_coords";
  * @property {boolean} [refineLandmarks]   - Whether to refine the landmarks.
  * @property {boolean} [flipHorizontal]    - Whether to mirror the results.
  * @property {string} [runtime]            - The runtime to use.
+ * @property {string} [modelPath]           - Folder of local model files made by `ml5 cache prefetch`,
+ *                                           for example './ml5-models/facemesh'. 'auto' uses that folder
+ *                                           only when it exists. See docs/offline-mode.md.
  * @property {string} [solutionPath]       - The file path or URL to the MediaPipe solution. Only
  *                                           for `mediapipe` runtime.
  * @property {string} [detectorModelUrl]   - The file path or URL to the detector model. Only for
@@ -146,6 +150,12 @@ class FaceMesh {
 
     // Load the model once tfjs is ready
     await tf.ready();
+    await resolveModelUrls({
+      modelName: "facemesh",
+      variant: modelConfig.refineLandmarks ? "refined" : "default",
+      modelConfig,
+      userOptions: this.userOptions,
+    });
     this.model = await faceLandmarksDetection.createDetector(
       pipeline,
       modelConfig
