@@ -237,9 +237,7 @@ class BodySegmentation {
     if (segmentation.length) {
       // flip the image data if flipped is true
       if (this.runtimeConfig.flipHorizontal) {
-        segmentation[0].mask.mask = this.flipImageData(
-          segmentation[0].mask.mask
-        );
+        this.flipMask(segmentation[0].mask);
       }
       result.imageData = await segmentation[0].mask.toImageData();
       let data = new Array(result.imageData.width * result.imageData.height);
@@ -363,9 +361,7 @@ class BodySegmentation {
       if (segmentation.length) {
         // flip the image data if flipped is true
         if (this.runtimeConfig.flipHorizontal) {
-          segmentation[0].mask.mask = this.flipImageData(
-            segmentation[0].mask.mask
-          );
+          this.flipMask(segmentation[0].mask);
         }
         result.imageData = await segmentation[0].mask.toImageData();
 
@@ -414,6 +410,23 @@ class BodySegmentation {
 
     this.detecting = false;
     this.signalStop = false;
+  }
+
+  /**
+   * Flip a segmentation mask horizontally, in place.
+   * The mask wraps an ImageData for BodyPix and a tensor for SelfieSegmentation
+   * with the `tfjs` runtime. The `mediapipe` runtime mirrors its input itself
+   * when `flipHorizontal` is set, so its mask is left as is.
+   * @param mask - a mask object returned by the underlying segmenter
+   */
+  flipMask(mask) {
+    if (mask.mask instanceof tf.Tensor) {
+      const flipped = tf.reverse(mask.mask, 1);
+      mask.mask.dispose();
+      mask.mask = flipped;
+    } else if (mask.mask instanceof ImageData) {
+      mask.mask = this.flipImageData(mask.mask);
+    }
   }
 
   /** Flip the image data horizontally
