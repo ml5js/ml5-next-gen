@@ -39,4 +39,18 @@ function chooseDtype(options, defaults) {
   return chooseDtypeForDevice(options.device, defaults);
 }
 
-export { chooseDevice, chooseDtype, chooseDtypeForDevice };
+// Some browsers (like Brave) say they have WebGPU but give no GPU, or no fp16.
+// If so, falls back to wasm, which already works everywhere.
+async function ensureSupportedSettings(device, dtype) {
+  if (device !== "webgpu") return { device, dtype };
+  const adapter = await navigator.gpu.requestAdapter();
+  const noGpu = !adapter;
+  const noF16 = dtype === "fp16" && adapter && !adapter.features.has("shader-f16");
+  if (noGpu || noF16) {
+    console.warn("ml5.js: WebGPU not fully supported here, using wasm.");
+    return { device: "wasm", dtype: chooseDtypeForDevice("wasm") };
+  }
+  return { device, dtype };
+}
+
+export { chooseDevice, chooseDtype, chooseDtypeForDevice, ensureSupportedSettings };
