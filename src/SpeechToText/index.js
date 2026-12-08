@@ -1,6 +1,6 @@
 import { pipeline } from "@huggingface/transformers";
 import handleArguments from "../utils/handleArguments";
-import { chooseDevice, chooseDtypeForDevice } from "../utils/transformersUtilities";
+import { chooseDevice, chooseDtypeForDevice, ensureSupportedSettings } from "../utils/transformersUtilities";
 import { handleModelName } from "../utils/handleOptions";
 /**
  * Maps ml5-friendly model names to their Hugging Face model ids.
@@ -44,11 +44,17 @@ export class SpeechToTextTransformer {
       `ml5.speechToText: loading "${modelName}" → Hugging Face model "${hfModelId}"`
     );
 
-    this.ready = pipeline("automatic-speech-recognition", hfModelId, {
-      ...options,
-      device: this.device,
-      dtype: this.dtype,
-    }).then((transcriber) => {
+    this.ready = ensureSupportedSettings(this.device, this.dtype)
+      .then(({ device, dtype }) => {
+        this.device = device;
+        this.dtype = dtype;
+        return pipeline("automatic-speech-recognition", hfModelId, {
+          ...options,
+          device: this.device,
+          dtype: this.dtype,
+        });
+      })
+      .then((transcriber) => {
       this.transcriber = transcriber;
       callback?.(this);
       return this;
