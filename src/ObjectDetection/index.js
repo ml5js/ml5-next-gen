@@ -8,12 +8,24 @@
 */
 
 import * as cocoSsd from "./cocossd.js";
-import { handleModelName } from "../utils/handleOptions";
+import handleOptions, { handleModelName } from "../utils/handleOptions";
 import handleArguments from "../utils/handleArguments";
 import callCallback from "../utils/callcallback";
 import { mediaReady } from "../utils/imageUtilities";
 
 const MODEL_OPTIONS = ["cocossd"]; // Expandable for other models like YOLO
+
+/**
+ * Schema for runtime configuration, used by `handleOptions` to
+ * validate the user's options object.
+ */
+const RuntimeConfigSchema = {
+  flipHorizontal: {
+    type: "boolean",
+    alias: "flipped",
+    default: false,
+  },
+};
 
 class ObjectDetection {
   
@@ -21,6 +33,7 @@ class ObjectDetection {
    * Create ObjectDetection model. Works on video and images.
    * @param {string} modelNameOrUrl - The name or the URL of the model to use.
    * @param {Object} options - Optional. A set of options.
+   * @param {boolean} [options.flipHorizontal=false] - Whether to mirror the detection results horizontally, to match a flipped video. Alias: `flipped`.
    * @param {function} callback - Optional. A callback function that is called once the model has loaded.
    */
   constructor(modelNameOrUrl, options = {}, callback) {
@@ -32,6 +45,13 @@ class ObjectDetection {
     this.isDetecting = false;
     this.signalStop = false;
     this.prevCall = "";
+
+    // options applied to the detection results
+    this.runtimeConfig = handleOptions(
+      options,
+      RuntimeConfigSchema,
+      "objectDetection"
+    );
 
     this.modelName = handleModelName(
       modelNameOrUrl,
@@ -73,7 +93,7 @@ class ObjectDetection {
   async detect(input, cb) {
     const args = handleArguments(input, cb).require("image", "No valid image input.");
     await this.ready;
-    return callCallback(this.model.detect(args.image), args.callback);
+    return callCallback(this.detectAndFormat(args.image), args.callback);
   }
 
   /**
@@ -86,7 +106,7 @@ class ObjectDetection {
 
     const detectFrame = async () => {
       await mediaReady(args.image, true);
-      await callCallback(this.model.detect(args.image), args.callback);
+      await callCallback(this.detectAndFormat(args.image), args.callback);
 
       if (!this.signalStop) {
         requestAnimationFrame(detectFrame);
@@ -108,6 +128,36 @@ class ObjectDetection {
     }
 
     this.prevCall = "start";
+  }
+
+  /**
+   * Run the underlying model and apply the runtime options to its results.
+   * @param {HTMLVideoElement|HTMLImageElement|HTMLCanvasElement|ImageData} image - Target element.
+   * @returns {Promise<Array>} The detections.
+   * @private
+   */
+  async detectAndFormat(image) {
+    const detections = await this.model.detect(image);
+    if (this.runtimeConfig.flipHorizontal) {
+      this.mirrorDetections(detections, image.width);
+    }
+    return detections;
+  }
+
+  /**
+   * Mirror the bounding boxes horizontally, so they line up with a flipped image.
+   * @param {Array} detections - The detections to mirror, changed in place.
+   * @param {number} imageWidth - The width of the image the detections came from.
+   * @private
+   */
+  mirrorDetections(detections, imageWidth) {
+    detections.forEach((detection) => {
+      detection.x = imageWidth - detection.x - detection.width;
+      if (detection.normalized) {
+        detection.normalized.x =
+          1 - detection.normalized.x - detection.normalized.width;
+      }
+    });
   }
 
   detectStop() {
