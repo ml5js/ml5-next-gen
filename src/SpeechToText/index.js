@@ -1,4 +1,5 @@
 import { pipeline } from "@huggingface/transformers";
+import { listen } from "./continuous";
 import handleArguments from "../utils/handleArguments";
 import { chooseDevice, chooseDtypeForDevice } from "../utils/transformersUtilities";
 import { handleModelName } from "../utils/handleOptions";
@@ -26,6 +27,7 @@ export class SpeechToTextTransformer {
   constructor(modelName = "Whisper", options = {}, callback) {
     this.language = options.language;
     this.transcriber = null;
+    this.continuous = null;
     this.mediaRecorder = null;
     this.audioChunks = [];
     this.device = options.device || chooseDevice();
@@ -74,6 +76,38 @@ export class SpeechToTextTransformer {
   }
 
   /**
+   * Transcribe overlapping microphone windows until transcribeStop() is called.
+   * Start from a user gesture on HTTPS or localhost. Requires AudioWorklet.
+   * @param {Object} options
+   * @param {number} [options.chunkDuration=10] Window in seconds (1–30).
+   * @param {number} [options.overlapDuration=2] Shared seconds (0 to half a window).
+   * @param {function} options.onResult Receives { text, rawText } for each window.
+   *   text omits exact repeated boundary words when Intl.Segmenter is available.
+   *   Use rawText for the full window, including possible intentional repetitions.
+   * @param {function} [options.onError] Runtime errors stop capture. Startup errors reject.
+   * @example
+   * await model.startContinuousListening({ onResult: ({ text }) => console.log(text) });
+   * // Later, e.g. from a stop button, flush the last partial window.
+   * await model.transcribeStop();
+   * @public
+   */
+  async startContinuousListening(options = {}) {
+    if (this.isListening) throw new Error("ml5.speechToText: already listening.");
+    this.isListening = true;
+    const reset = () => {
+      this.isListening = false;
+      this.continuous = null;
+    };
+    try {
+      this.continuous = listen((audio) => this.transcribe(audio), options, reset);
+      await this.continuous;
+    } catch (error) {
+      reset();
+      throw error;
+    }
+  }
+
+  /**
    * Starts recording audio from the microphone.
    * @public
    */
@@ -102,12 +136,17 @@ export class SpeechToTextTransformer {
   }
 
   /**
-   * Stops recording and transcribes what was recorded.
+   * Stops recording and transcribes what was recorded. For continuous listening,
+   * waits for remaining results via onResult and resolves without a value.
    * @param {function} [callback] - A callback function to handle the transcription result.
-   * @returns {Promise<Object>} An object containing the transcribed text.
+   * @returns {Promise<Object|void>} The single recording result, if applicable.
    * @public
    */
   async transcribeStop(optionsOrCallback, cb) {
+    if (this.continuous) {
+      const stop = await this.continuous;
+      return stop();
+    }
     const { options = {}, callback } = handleArguments(optionsOrCallback, cb);
     if (!this.mediaRecorder) return;
     // Keep a reference to the recorder
